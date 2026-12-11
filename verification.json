@@ -1,75 +1,59 @@
 {
   "python": "3.13.18 (main, Nov 11 2026, 00:17:48) [Clang 23.1.3 ]",
   "random_seed": 34718413,
-  "fixed_and_random_cases": 358,
+  "fixed_and_random_cases": 710,
   "structured_cases": 3,
+  "bidirectional_target_limit": 4,
   "examples": {
     "ex1-brief": {
-      "wall_seconds": 0.019986,
-      "cpu_seconds": 0.019753
+      "wall_seconds": 0.031686,
+      "cpu_seconds": 0.031376
     },
     "ex2-edges": {
-      "wall_seconds": 0.019873,
-      "cpu_seconds": 0.019694
+      "wall_seconds": 0.02195,
+      "cpu_seconds": 0.021717
     },
     "ex3-single": {
-      "wall_seconds": 0.019573,
-      "cpu_seconds": 0.019346
+      "wall_seconds": 0.033715,
+      "cpu_seconds": 0.033444
     },
     "p1-practice": {
-      "wall_seconds": 0.111268,
-      "cpu_seconds": 0.108248
+      "wall_seconds": 0.12142,
+      "cpu_seconds": 0.120636
     }
   },
   "benchmarks": {
-    "connected_few_sources": {
+    "random_connected_few_sources": {
       "N": 100000,
       "M": 300000,
       "Q": 10000,
       "distinct_sources": 3,
-      "component_size": 100000,
+      "topology": "random strongly connected, weighted directed cycle plus random edges",
       "samples": [
         {
-          "wall_seconds": 0.455038,
-          "cpu_seconds": 0.430852
+          "wall_seconds": 2.359335,
+          "cpu_seconds": 1.780793
         },
         {
-          "wall_seconds": 0.459683,
-          "cpu_seconds": 0.453467
+          "wall_seconds": 2.114275,
+          "cpu_seconds": 1.797801
         }
       ]
     },
-    "100_components_few_sources": {
-      "N": 100000,
-      "M": 300000,
+    "random_connected_many_sources": {
+      "N": 50000,
+      "M": 200000,
       "Q": 10000,
-      "distinct_sources": 3,
-      "component_size": 1000,
+      "distinct_sources": 5000,
+      "topology": "random strongly connected, weighted directed cycle plus random edges",
       "samples": [
         {
-          "wall_seconds": 0.299041,
-          "cpu_seconds": 0.289944
+          "wall_seconds": 23.149183,
+          "cpu_seconds": 22.792785
         },
         {
-          "wall_seconds": 0.27112,
-          "cpu_seconds": 0.268433
-        }
-      ]
-    },
-    "100_components_10000_sources": {
-      "N": 100000,
-      "M": 300000,
-      "Q": 10000,
-      "distinct_sources": 10000,
-      "component_size": 1000,
-      "samples": [
-        {
-          "wall_seconds": 4.364807,
-          "cpu_seconds": 4.356325
-        },
-        {
-          "wall_seconds": 4.277556,
-          "cpu_seconds": 4.264374
+          "wall_seconds": 22.596345,
+          "cpu_seconds": 22.357982
         }
       ]
     }

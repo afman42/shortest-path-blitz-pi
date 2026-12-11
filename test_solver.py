@@ -77,6 +77,9 @@ def correctness():
         (6, [(0, 1, 1), (0, 2, 2), (0, 3, 100), (4, 2, 8), (2, 3, 3)],
          [(0, 1), (4, 3), (0, 5), (4, 2), (5, 3)]),
         (2, [(0, 0, 10**30), (0, 1, 10**30), (0, 1, 10**30 - 7)], [(0, 1), (1, 0)]),
+        # A common-settled-node-only implementation can return 12 instead of 10.
+        (5, [(0, 1, 1), (1, 2, 8), (2, 4, 1), (0, 3, 6), (3, 4, 6)], [(0, 4)]),
+        (3, [(0, 0, 0), (1, 1, 10**30)], [(0, 1), (1, 2), (2, 0), (1, 1)]),
     ]
     rng = random.Random(34718413)
     for _ in range(350):
@@ -90,8 +93,18 @@ def correctness():
         if queries:
             queries.extend(rng.choices(queries, k=12))
         cases.append((n, edges, queries))
+        # Exercise <=4 unique targets per source on the same multigraph,
+        # with duplicates and interleaved source groups (bidirectional path).
+        sparse_queries = []
+        for source in range(n):
+            for target in rng.sample(range(n), min(n, rng.randrange(1, 5))):
+                sparse_queries.extend([(source, target)] * 2)
+        rng.shuffle(sparse_queries)
+        cases.append((n, edges, sparse_queries))
     for n, edges, queries in cases:
-        run(encode(n, edges, queries), expected_bytes(reference(n, edges, queries)))
+        expected = reference(n, edges, queries)
+        assert independent_answers(n, edges, queries) == expected
+        run(encode(n, edges, queries), expected_bytes(expected))
     print(f"PASS: {len(cases)} fixed/random cases against independent Floyd-Warshall", flush=True)
 
     n = 20_001
@@ -107,6 +120,7 @@ def correctness():
     queries = [(u, v) for u in range(n) for v in range(n)]
     run(encode(n, edges, queries), expected_bytes([abs(v - u) for u, v in queries]))
     print("PASS: large huge-weight line (>2^53), directed star, all-pairs dense graph", flush=True)
+    return len(cases)
 
 
 def examples(kit):
@@ -167,19 +181,95 @@ def benchmark_case(component_size, many_sources):
     return encode(n, edges, queries), expected_bytes(expected)
 
 
+def random_connected_case(n, m, q, source_count):
+    rng = random.Random(34718413 + n)
+    # A shuffled directed Hamiltonian cycle guarantees strong connectivity;
+    # the remaining edges are uniformly random, with independent weights.
+    order = list(range(n))
+    rng.shuffle(order)
+    edges = [(order[i], order[(i + 1) % n], rng.randrange(1, 1_000_001))
+             for i in range(n)]
+    edges.extend((rng.randrange(n), rng.randrange(n), rng.randrange(1_000_001))
+                 for _ in range(m - n))
+    sources = rng.sample(range(n), source_count)
+    queries = [(sources[i % source_count], rng.randrange(n)) for i in range(q)]
+    return edges, queries
+
+
+def independent_answers(n, edges, queries):
+    # Separate dictionary-based, alternating-frontier bidirectional reference.
+    # Unlike main.py, upper bounds use any discovered meeting, not settled edges.
+    from heapq import heappop, heappush
+    adjacency = [[] for _ in range(n)]
+    reverse = [[] for _ in range(n)]
+    for u, v, weight in edges:
+        adjacency[u].append((v, weight))
+        reverse[v].append((u, weight))
+    infinity = sum(w for _, _, w in edges) + 1
+    sources = {source for source, _ in queries}
+    if len(sources) <= 4:
+        all_distances = {}
+        for source in sources:
+            distance = [infinity] * n
+            distance[source] = 0
+            heap = [(0, source)]
+            while heap:
+                cost, u = heappop(heap)
+                if cost != distance[u]:
+                    continue
+                for v, weight in adjacency[u]:
+                    candidate = cost + weight
+                    if candidate < distance[v]:
+                        distance[v] = candidate
+                        heappush(heap, (candidate, v))
+            all_distances[source] = distance
+        return [all_distances[s][t] if all_distances[s][t] != infinity else -1
+                for s, t in queries]
+    answers = []
+    for source, target in queries:
+        if source == target:
+            answers.append(0)
+            continue
+        heaps = [[(0, source)], [(0, target)]]
+        distances = [{source: 0}, {target: 0}]
+        best = infinity
+        side = 0
+        while heaps[0] and heaps[1]:
+            if heaps[0][0][0] + heaps[1][0][0] >= best:
+                break
+            current, opposite = distances[side], distances[1 - side]
+            heap = heaps[side]
+            distance, u = heappop(heap)
+            if distance == current[u]:
+                for v, weight in (adjacency if side == 0 else reverse)[u]:
+                    candidate = distance + weight
+                    if candidate < current.get(v, infinity):
+                        current[v] = candidate
+                        heappush(heap, (candidate, v))
+                        if v in opposite:
+                            best = min(best, candidate + opposite[v])
+            side = 1 - side
+        answers.append(best if best != infinity else -1)
+    return answers
+
+
 def benchmarks():
     reports = {}
-    for name, size, many in (
-        ("connected_few_sources", 100_000, False),
-        ("100_components_few_sources", 1000, False),
-        ("100_components_10000_sources", 1000, True),
+    for name, n, m, source_count in (
+        ("random_connected_few_sources", 100_000, 300_000, 3),
+        ("random_connected_many_sources", 50_000, 200_000, 5000),
     ):
-        data, expected = benchmark_case(size, many)
-        print(f"Timing {name}: N=100000 M=300000 Q=10000", flush=True)
+        q = 10_000
+        edges, queries = random_connected_case(n, m, q, source_count)
+        print(f"Reference {name}: N={n} M={m} Q={q}, sources={source_count}", flush=True)
+        expected = expected_bytes(independent_answers(n, edges, queries))
+        data = encode(n, edges, queries)
+        print(f"Timing {name}", flush=True)
         samples = [run(data, expected, timeout=180) for _ in range(2)]
-        reports[name] = {"N": 100_000, "M": 300_000, "Q": 10_000,
-                         "distinct_sources": 10_000 if many else 3,
-                         "component_size": size, "samples": samples}
+        reports[name] = {"N": n, "M": m, "Q": q,
+                         "distinct_sources": source_count,
+                         "topology": "random strongly connected, weighted directed cycle plus random edges",
+                         "samples": samples}
         print(f"PASS benchmark {name}: {samples}", flush=True)
     return reports
 
@@ -190,9 +280,10 @@ def main():
     parser.add_argument("--benchmark", action="store_true")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
-    correctness()
+    case_count = correctness()
     report = {"python": sys.version, "random_seed": 34718413,
-              "fixed_and_random_cases": 358, "structured_cases": 3,
+              "fixed_and_random_cases": case_count, "structured_cases": 3,
+              "bidirectional_target_limit": 4,
               "examples": examples(args.kit)}
     if args.benchmark:
         report["benchmarks"] = benchmarks()
