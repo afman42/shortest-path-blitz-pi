@@ -20,7 +20,7 @@ def solve(data):
         source, target = values[j], values[j + 1]
         if source == target:
             answers[i] = "0"
-        else:
+        elif m:
             group = groups.get(source)
             if group is None:
                 groups[source] = [(target, i)]
@@ -56,6 +56,10 @@ def solve(data):
     wanted = bytearray(n)
     push, pop = heappush, heappop
     for source, queries in groups.items():
+        # Self-queries are already answered; without a retained outgoing edge,
+        # every remaining target is unreachable, even if self-loops existed.
+        if offsets[source] == offsets[source + 1]:
+            continue
         remaining = 0
         for target, _ in queries:
             if not wanted[target]:
